@@ -197,7 +197,14 @@ sensor yellow ──[10k]──┬── GPIO 34 (top) / GPIO 35 (refill)
                        └──[15k]── GND
 ```
 
-The divider turns the sensor's 5V into 3.0V for the ESP32. GPIO 34 and 35 are input-only and have no internal pull resistors, so the 15k is also the pull-down.
+Two more of the same sensors are planned lower on the tank, wired the same way with their own dividers (2 more 10kΩ and 2 more 15kΩ):
+
+| Sensor | GPIO | Label on the board |
+|--------|------|--------------------|
+| Low level (below the refill sensor) | 36 | VP or SP |
+| Tank empty (lowest) | 39 | VN or SN |
+
+The divider turns the sensor's 5V into 3.0V for the ESP32. GPIO 34, 35, 36 and 39 are input-only and have no internal pull resistors, so the 15k is also the pull-down.
 
 **Test each sensor before connecting it to the ESP32:** power it from the 5V rail and measure yellow to blue with the meter. With the sensor dry it should read about 5V; with water behind it (on the tank, or held against a full jug) about 0V. If it's the other way round, move the black wire from brown to blue (or blue to brown).
 
@@ -254,6 +261,8 @@ To stay well inside 3A, the **firmware never moves the Pond Drain and Pond Fill 
 | 21 | Relay 7 IN (Storage Tank Drain) | Active LOW. LOW = OPEN, HIGH = CLOSED |
 | 34 | Tank top sensor | Input only. HIGH = dry, LOW = water |
 | 35 | Tank refill sensor (second from top) | Input only. HIGH = dry, LOW = water |
+| 36 | Low level sensor (planned) | Input only. HIGH = dry, LOW = water |
+| 39 | Tank empty sensor (planned) | Input only. HIGH = dry, LOW = water |
 
 GPIOs 13/21/25/26/27/32/33 are not strapping pins and don't glitch during boot. While the ESP32 boots, the relay module's own pull-ups keep all relays off, so the filter valves and Storage Tank Drain stay closed, the drain drives closed and Pond Fill drives open.
 
@@ -338,6 +347,8 @@ The card also shows the tank level: at top sensor / between sensors / below refi
 
 **The sensors aren't wired yet, so `TANK_SENSORS` is `0` in the sketch and none of this section is active.** Without it the unconnected GPIO 34/35 would float and give random readings. Set it to `1` and reflash once both sensors are wired.
 
+The low level and tank empty sensors have their own switch, `TANK_LOW_SENSORS`, which also needs `TANK_SENSORS` at `1`. They only show on the dashboard; no valve depends on them. Because a broken wire reads as water, a dead tank empty sensor would show the tank as not empty, so don't rely on it alone to protect the pump.
+
 **After a restart or power loss the drain closes and stays closed**, even if it was open. A web command is applied only once: the server keeps a command counter (`drain_cmd_seq`), and the board saves the last one it applied in flash, so a reboot never replays an old "open". The board also saves its last position. If it was open when it restarted, it logs "closed after restart" in the event log.
 
 ### Talking to the Server
@@ -409,6 +420,6 @@ Follow the build and test order in [unit-e-wiring.html](unit-e-wiring.html), one
 ## Not Yet Done
 
 - **Top and refill tank sensors:** test each sensor's output, wire the dividers to GPIO 34/35, set `TANK_SENSORS` to `1`, reflash, and check the card shows the right tank level.
-- **Low level and tank empty sensors:** shown greyed out ("not fitted yet") on the dashboard diagram. The server already passes on `tank.low_wet` and `tank.empty_wet`, but the firmware doesn't read them yet. Still to choose: two free GPIOs (not 22 or 23) and what each sensor should do.
+- **Low level and tank empty sensors:** shown greyed out ("not fitted yet") on the dashboard diagram. Wire them to GPIO 36 and 39, set `TANK_LOW_SENSORS` to `1` and reflash. The firmware for them compiles but hasn't been tested on hardware. Still to choose: whether they should do anything beyond showing on the dashboard, such as protecting the pump.
 - **Orival filter signals:** the Omnitrol 300's Mode (filtering / rinsing) and Alarm (pressure fault) dry contacts, planned for GPIO 18 and 19. Still to check: whether each contact is NO or NC, and the cable run.
 - **Flushing when the pre-filter's pressure drop gets too high:** would need a pressure sensor.

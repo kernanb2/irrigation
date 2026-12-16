@@ -103,6 +103,15 @@ const uint8_t RELAY_PIN[NUM_FILTERS] = {26, 27};
 #define TANK_TOP_PIN      34      // input-only pins — the 15k resistor is the pull-down
 #define TANK_REFILL_PIN   35
 #define TANK_DEBOUNCE_MS  5000    // a reading must hold this long (ripples, splashing)
+// Two more of the same sensors below the refill one, wired the same way. They're only
+// shown on the web page: no valve depends on them. A broken wire reads wet here too,
+// so a dead "tank empty" sensor shows water — don't use it alone to protect a pump.
+#define TANK_LOW_SENSORS  0       // 1 = low level + tank empty sensors wired (needs TANK_SENSORS 1)
+#define TANK_LOW_PIN      36      // labelled VP or SP; input-only, same dividers
+#define TANK_EMPTY_PIN    39      // labelled VN or SN; input-only, same dividers
+#if TANK_LOW_SENSORS && !TANK_SENSORS
+#error "TANK_LOW_SENSORS needs TANK_SENSORS 1"
+#endif
 
 // ── Global state ──────────────────────────────────────────────────────────────
 // Why a valve moved (REASON_NAME below must match)
@@ -149,6 +158,8 @@ struct LevelSensor {
 struct Tank {
     LevelSensor   top    = {TANK_TOP_PIN,    false, false, 0};
     LevelSensor   refill = {TANK_REFILL_PIN, false, false, 0};
+    LevelSensor   low    = {TANK_LOW_PIN,    false, false, 0};   // display only
+    LevelSensor   empty  = {TANK_EMPTY_PIN,  false, false, 0};   // display only
     bool          full   = false;  // drain held closed until the water drops below the refill sensor
 } tank;
 
@@ -506,6 +517,10 @@ void runTank() {
     unsigned long now = millis();
     readLevel(tank.top, now);
     readLevel(tank.refill, now);
+    if (TANK_LOW_SENSORS) {
+        readLevel(tank.low, now);
+        readLevel(tank.empty, now);
+    }
 
     if (!tank.full && tank.top.wet) {
         tank.full = true;
@@ -620,6 +635,10 @@ void fillStatus(JsonDocument& doc) {
         JsonObject t = d["tank"].to<JsonObject>();
         t["top_wet"]    = tank.top.wet;
         t["refill_wet"] = tank.refill.wet;
+        if (TANK_LOW_SENSORS) {
+            t["low_wet"]   = tank.low.wet;
+            t["empty_wet"] = tank.empty.wet;
+        }
         t["full"]       = tank.full;
         t["fault"]      = tankFault();
     }
@@ -820,6 +839,8 @@ void setup() {
     pinMode(LED_BUILTIN_PIN, OUTPUT);
     pinMode(TANK_TOP_PIN, INPUT);
     pinMode(TANK_REFILL_PIN, INPUT);
+    pinMode(TANK_LOW_PIN, INPUT);
+    pinMode(TANK_EMPTY_PIN, INPUT);
 
     Serial.begin(115200);
     bootId = esp_random();
@@ -873,7 +894,7 @@ void setup() {
 
     // Start from the current tank readings rather than waiting out the debounce
     if (TANK_SENSORS) {
-        for (LevelSensor* s : {&tank.top, &tank.refill}) {
+        for (LevelSensor* s : {&tank.top, &tank.refill, &tank.low, &tank.empty}) {
             s->wet = s->rawWet = digitalRead(s->pin) == LOW;
             s->rawSinceMs = millis();
         }
