@@ -23,23 +23,24 @@ Each filter has its own independent flush cycle. The Pond Drain opens, closes, o
 | U.S. Solid **USS-MSV00213** (Storage Tank Drain) | 1" motorized ball valve, **3-wire** (blue, red, yellow). Confirmed 2026-11-04 to work like the ½" filter valves: blue GND, red constant +12V, yellow +12V = open. About 12.5 s to open fully. Yellow idles at about 0.6V from the valve's own electronics, which is normal. |
 | 12V 3A power supply | Powers everything |
 | BOKYWOX **A150-T50-S2-CR2-01-DC12V** (Pond Drain and Pond Fill, one each) | Tonhe A150 actuator (15 N·m) on a 2" SS304 2-way ball valve. **2-wire reverse polarity** (CR2-01): red + / black − closes, black + / red − opens. Stops itself at each end; if power is lost it stays where it is. ≤1A at 12V while moving, ≤11 s full travel, manual override. [Datasheet](http://www.motorized-valve.com/pdf/A150-motorized-valve.pdf) |
-| 2-relay module, Songle **SRD-05VDC-SL-C** ×3 | Module 1: relays 1–2 (filters). Module 2: relays 3–4 (Pond Drain). Module 3: relays 5–6 (Pond Fill). Module 4: relay 7 (Storage Tank Drain), relay 8 spare. 5V relay coils, contacts rated 10A @ 30VDC. Typical modules are **active-LOW** (IN pulled LOW = relay on) and opto-isolated. |
+| 8-relay module, Songle **SRD-05VDC-SL-C** | Relays 1–7 drive the valves, relay 8 is spare. 5V coils, contacts rated 10A @ 30VDC, opto-isolated, **active LOW** (IN pulled LOW = relay on). |
+| DIN rail terminal blocks + bridges | Colour-coded, see **Terminal Blocks** below |
 | LM2596 buck converter (Amazon FNSKU X004ZQRESH) | 12V → 5V for the ESP32 and relay coils |
 | Blade fuses + inline holders | See fusing below |
 | 2 non-contact level sensors (Taidacent **XKC-Y25-V**, 4-wire) | The spare two of the four on the tank. The other two stay on the XKC-C352 controller, which runs the irrigation pump and powers its sensors at 12V. The sensor works on 5–24V, and Unit E powers its two from the 5V rail so the signal can never exceed 5V. Brown +, blue −, yellow signal, black output-mode select. Don't connect Unit E's sensors to the controller's terminals: its 0V isn't Unit E's GND. |
-| Resistors: 2 × 10kΩ, 2 × 15kΩ | Voltage dividers for the sensor signals (5V → 3.0V) |
+| Resistors: 2 × 10kΩ, 2 × 15kΩ | Voltage dividers for the sensor signals (5V → 3.0V). **Not fitted yet** |
 
 ---
 
-## How the Valve Is Driven
+## How the 3-Wire Valves Are Driven
 
-Wire functions, confirmed by bench test on 2026-10-26 (valve 1). Valve 2 is the same model; check its colors match before wiring it.
+The two filter valves and the Storage Tank Drain work the same way. Wire functions, confirmed by test (filter valve 2026-10-26, tank drain 2026-11-04):
 
 | Wire | Function | Connects to |
 |------|----------|-------------|
 | **Blue**   | Common (−) | Common GND |
-| **Red**    | Constant +12V (motor power) | 12V via its fuse (F2 / F3), always on |
-| **Yellow** | Open signal | Its relay's **NO** (relay 1 / relay 2) |
+| **Red**    | Constant +12V (motor power) | 12V via its fuse (F2 / F3 / F6), always on |
+| **Yellow** | Open signal | Its relay's **NO** (relay 1 / 2 / 7) |
 
 | Red | Yellow | Valve |
 |-----|--------|-------|
@@ -56,195 +57,138 @@ The internal limit switches stop the motor at the end of travel. Each relay just
 Why it's wired this way:
 - **Fails closed when the controller fails.** If the ESP32 crashes, reboots, loses WiFi, or is unplugged, the relay drops out, yellow loses power, and the valve closes. A flush valve stuck open would dump water.
 - **Caveat:** red needs power to drive the valve closed. If the **12V supply itself** dies, the valve stays wherever it was.
-- One GPIO per valve: relay 1 (GPIO 26) for filter 1, relay 2 (GPIO 27) for filter 2.
+- One relay and one GPIO per valve.
 
 ---
 
 ## Wiring
 
-### DIN Rail Layout (November 2026)
+Unit E is wired on colour-coded DIN rail terminal blocks, with one Songle 8-relay module (K1–K8 = relays 1–8). The full diagram, the block-by-block rail map and the stage-by-stage build and test order are in [unit-e-wiring.html](unit-e-wiring.html) (open it in a browser).
 
-Unit E is wired onto colour-coded DIN rail terminal blocks, with one Songle 8-relay module (K1–K8 = relays 1–8, same GPIOs except the tank drain on GPIO 21) in place of the 2-relay modules. The full diagram, the block-by-block rail map and the stage-by-stage test order are in [unit-e-wiring.html](unit-e-wiring.html) (open it in a browser).
-
-**Tested 2026-11-06: all 12 stages passed.** Power rails, ESP32 pins, the relay inputs, both filters, the Pond Drain (Open, 50% and Close), Pond Fill, and a full 10-minute Drain Tank run all work on the DIN layout. The relay board's terminals run NO, COM, NC from left to right.
+**Tested 2026-11-06: all 12 stages passed.** Power rails, ESP32 pins, the relay inputs, both filters, the Pond Drain (Open, 50% and Close), Pond Fill, and a full 10-minute Drain Tank run.
 
 ![Unit E wiring](unit-e-wiring.svg)
 
-Block colours: **red** +12V after F1 (bridged), **grey** one fused 12V feed per fuse F2–F6 (not bridged), **green** GND (bridged), **black** 5V (bridged), **yellow** relay NO → 3-wire valve yellow, **blue** 2" valve motor leads. Every negative goes to the green bus. The sections below describe the same circuits on the older 2-relay modules.
+### Terminal Blocks
+
+| Colour | Blocks | Carries | Bridged? |
+|--------|--------|---------|----------|
+| **Red**    | R1–R4   | +12V after F1 | Yes |
+| **Grey**   | Gy1–Gy5 | Fused 12V, one block per fuse F2–F6 | **No** |
+| **Green**  | Gn1–Gn5 | GND: every negative comes back here | Yes |
+| **Black**  | Bk1–Bk3 | **5V** (not ground; label them) | Yes |
+| **Yellow** | Y1–Y3   | Relay NO → yellow wire of a 3-wire valve | No |
+| **Blue**   | Bu1–Bu4 | Relay COM → motor leads of the 2" valves | No |
 
 ### Power
 
 ```
-12V 3A supply (+) ── FUSE F1 (3A) ──┬── 12V rail
-                                    │
-12V rail ───────────────────────────┼── LM2596 IN+   → OUT+ = 5.0V (5V rail)
-12V rail ── FUSE F2 (1A) ───────────┼── Valve 1 RED + Relay 1 COM  (filter 1 valve power)
-12V rail ── FUSE F3 (1A) ───────────┼── Valve 2 RED + Relay 2 COM  (filter 2 valve power)
-12V rail ── FUSE F4 (2A) ───────────┼── Relay 3 NC + Relay 4 NO     (Pond Drain power)
-12V rail ── FUSE F5 (2A) ───────────┼── Relay 5 NC + Relay 6 NO     (Pond Fill power)
-12V rail ── FUSE F6 (1A) ───────────┴── Tank drain RED + Relay 7 COM (Storage Tank Drain power)
+12V 3A supply (+) ── F1 (3A) ── R1–R4 (12V rail)
+                                  ├── LM2596 IN+ → OUT+ = 5.0V → Bk1–Bk3 (5V rail)
+                                  ├── F2 (1A) ── Gy1 ── Filter 1 red + K1 COM
+                                  ├── F3 (1A) ── Gy2 ── Filter 2 red + K2 COM
+                                  ├── F4 (2A) ── Gy3 ── K3 NC + K4 NO   (Pond Drain)
+                                  ├── F5 (2A) ── Gy4 ── K5 NC + K6 NO   (Pond Fill)
+                                  └── F6 (1A) ── Gy5 ── Tank drain red + K7 COM
 
-12V supply (−) ── Common GND rail ── LM2596 IN− / OUT−, ESP32 GND, relay GNDs, valve 1 + 2 BLUE,
-                                     Relay 3 NO + Relay 4 NC, Relay 5 NO + Relay 6 NC
+12V supply (−) ── Gn1–Gn5 (GND) ── LM2596 IN−, ESP32 GND, relay module GND,
+                                   filter 1 + 2 and tank drain blue,
+                                   K3 NO + K4 NC, K5 NO + K6 NC
+
+5V rail (Bk1–Bk3) ── ESP32 VIN, relay module JD-VCC
 ```
 
 > **Set the LM2596 to 5.0V with a multimeter BEFORE connecting the ESP32.**
-> **Do not have the LM2596 5V and USB connected at the same time** (same issue as Unit A). Unplug the 5V VIN wire before plugging in USB to flash.
+> **Do not have the LM2596 5V and USB connected at the same time** (same issue as Unit A). Unplug the VIN wire before plugging in USB to flash.
 
 ### Relay Module → ESP32
 
-Most of these modules have a 3-pin **JD-VCC / VCC / GND** header with a jumper. The ESP32 drives 3.3V logic into a module built for 5V. The reliable setup is:
+The ESP32 drives 3.3V logic into a module built for 5V, so the coils and the inputs are powered separately:
 
 | Relay module pin | Connects to |
 |------------------|-------------|
-| **Remove** the JD-VCC↔VCC jumper | — |
-| JD-VCC | 5V rail (powers the relay coils) |
-| GND (on the JD-VCC header) | Common GND |
-| VCC (on the IN header) | ESP32 **3V3** (powers the opto LEDs at logic level) |
-| GND (on the IN header) | ESP32 GND |
-| IN1 | ESP32 **GPIO 26** (filter 1 valve) |
-| IN2 | ESP32 **GPIO 27** (filter 2 valve) |
+| JD-VCC↔VCC jumper | **Removed** |
+| JD-VCC | Bk2, 5V (relay coils) |
+| GND (JD-VCC header) | Gn2 |
+| VCC (IN header) | ESP32 **3V3** (inputs at logic level) |
+| GND (IN header) | ESP32 GND |
+| IN1–IN7 | GPIOs, see the next table |
+| IN8 | Nothing (spare) |
 
-If your module has **no JD-VCC jumper**, run VCC from 5V and test it. Check that the relay **releases** when the GPIO is HIGH (3.3V). Some modules stay energized at 3.3V. If yours does, you need a logic-level transistor, or use a module with a jumper.
+> **Before connecting any IN pin to the ESP32, measure it to GND: it must read 3.3V or less.** IN1 on one of the earlier 2-relay modules read 9V, which is the likely cause of the two damaged pins on this ESP32. **Leave GPIO 22 and 23 unused on this board:** 23 can't pull LOW (1.8V with nothing connected, found 2026-11-01) and 22 can't drive HIGH (0V, found 2026-11-03).
 
-### Relay 1 Contacts → Valve
+### Relay Contacts
 
-Relay 1 has three screw terminals. On this module, confirmed with a continuity meter on 2026-10-26:
+The terminals on this board run **NO, COM, NC** from left to right. To check, with the relay off: COM and NC show continuity.
 
-| Terminal | Name | Relay off (idle) | Relay on (flushing) |
-|----------|------|------------------|---------------------|
-| 1 | **NO** (normally open)   | Open        | Connected to 2 |
-| 2 | **COM** (common, middle) | —           | —              |
-| 3 | **NC** (normally closed) | Connected to 2 | Open        |
+| Relay | IN ← GPIO | Valve wire | NO | COM | NC |
+|-------|-----------|------------|----|-----|----|
+| K1 | 26 | Filter 1 yellow     | Y1       | Gy1 (F2) | empty |
+| K2 | 27 | Filter 2 yellow     | Y2       | Gy2 (F3) | empty |
+| K3 | 25 | Pond Drain red      | GND      | Bu1      | Gy3 (F4) |
+| K4 | 33 | Pond Drain black    | Gy3 (F4) | Bu2      | GND |
+| K5 | 32 | Pond Fill black     | GND      | Bu3      | Gy4 (F5) |
+| K6 | 13 | Pond Fill red       | Gy4 (F5) | Bu4      | GND |
+| K7 | 21 | Tank drain yellow   | Y3       | Gy5 (F6) | empty |
+| K8 | —  | spare               | —        | —        | — |
 
-To check a different module: with the relay idle, the two terminals that show continuity are COM and NC. Then start a flush; the terminal that now connects to COM is NO.
+> **Swapping NC and NO on K3–K6 breaks the fail-safe:** with the relays off, the valve goes the wrong way or doesn't move at all. Mark NC on K3–K6 by continuity before wiring them, and do the beep check in [unit-e-wiring.html](unit-e-wiring.html) before fitting F4 or F5.
 
-Hook-up (unplug the 12V supply while you wire):
-
-| From | To |
-|------|----|
-| +12V, **after the 1A fuse (F2)** | Relay terminal **2** (COM) |
-| +12V, **after the 1A fuse (F2)** | Valve **red** |
-| Relay terminal **1** (NO) | Valve **yellow** |
-| Relay terminal **3** (NC) | Nothing; leave it empty |
-| 12V supply **−** (common ground) | Valve **blue** |
+### 3-Wire Valves: Filters 1 and 2, Storage Tank Drain (K1, K2, K7)
 
 ```
-+12V ── F2 (1A) ──┬──────────────── RED     (constant power)
-                  └── Relay 2 (COM)
-                      Relay 1 (NO) ── YELLOW (open signal)
-                      Relay 3 (NC) ── (empty)
-GND ─────────────────────────────── BLUE    (common)
+fused 12V (Gy) ──┬─────────────────── RED     (constant power)
+                 └── COM   NO ─────── YELLOW  (open signal)
+                           NC         empty
+GND (Gn) ──────────────────────────── BLUE    (common)
 ```
 
-Red and relay COM both connect to the output side of the 1A fuse. Run one wire out of the fuse to a terminal or a small splice, then branch to both.
+Relay off = yellow unpowered = **closed**. If a valve moves the wrong way, its yellow wire is on NC instead of NO.
 
-If the valve moves the wrong way, unplug power and check the yellow wire. It must go to terminal 1, the one that's connected only during a flush.
+### 2-Wire Valves: Pond Drain (K3 + K4) and Pond Fill (K5 + K6)
 
-### Relay 2 Contacts → Valve 2 (Pondwater Pre-filter-2)
+These reverse by swapping which of the two wires gets +12V, so each needs two relays. Each relay connects one valve wire to either +12V or GND, so wired as in the table above, **no combination of relay states can short the supply**.
 
-Same as relay 1. Check relay 2's terminals with the meter the same way first: with the relay idle, COM and NC show continuity. On most modules the layout is the same: **1 = NO, 2 = COM (middle), 3 = NC**.
-
-| From | To |
-|------|----|
-| +12V, **after the 1A fuse (F3)** | Relay 2 terminal **2** (COM) |
-| +12V, **after the 1A fuse (F3)** | Valve 2 **red** |
-| Relay 2 terminal **1** (NO) | Valve 2 **yellow** |
-| Relay 2 terminal **3** (NC) | Nothing; leave it empty |
-| 12V supply **−** (common ground) | Valve 2 **blue** |
-
-```
-+12V ── F3 (1A) ──┬──────────────── VALVE 2 RED     (constant power)
-                  └── Relay 2 term 2 (COM)
-                      Relay 2 term 1 (NO) ── VALVE 2 YELLOW (open signal)
-                      Relay 2 term 3 (NC) ── (empty)
-GND ─────────────────────────────── VALVE 2 BLUE    (common)
-```
-
-### Relays 3 + 4 → Pond Drain (2-wire reverse polarity)
-
-The drain valve is reversed by swapping which of its two wires gets +12V, so it needs two relays. Each relay connects one valve wire to either +12V or GND, so **no relay state can short the supply**.
-
-Second relay module: set it up like the first. **Remove the JD-VCC jumper**, then JD-VCC → 5V rail, VCC → ESP32 3V3, GND → common GND, **IN1 → GPIO 25**, **IN2 → GPIO 33**. Check each relay's terminals with the meter first (idle: COM–NC have continuity). Usually 1 = NO, 2 = COM, 3 = NC.
-
-| Relay | COM (terminal 2) | NC (terminal 3) | NO (terminal 1) |
-|-------|------------------|-----------------|-----------------|
-| Relay 3 (GPIO 25) | Drain **red** | +12V after **F4** | GND |
-| Relay 4 (GPIO 33) | Drain **black** | GND | +12V after **F4** |
-
-```
-                 Relay 3                    Relay 4
-+12V (F4) ──── NC ┐                  GND ── NC ┐
-                  COM ── RED                    COM ── BLACK
-GND ─────────── NO ┘           +12V (F4) ── NO ┘
-```
-
-| Relay 3 | Relay 4 | Red | Black | Drain |
-|---------|---------|-----|-------|-------|
+| K3 | K4 | Red | Black | Pond Drain |
+|----|----|-----|-------|------------|
 | off | off | +12V | GND  | **Closes** (power-up, crash and reboot state) |
 | on  | on  | GND  | +12V | **Opens** |
 | on  | off | GND  | GND  | **Holds** where it is (used for partial open) |
 | off | on  | +12V | +12V | Holds (not used) |
 
-**Bench test first:** with the valve on the bench, briefly put +12V on red and GND on black. The valve should close; swap them and it should open. If it's the other way round, swap red and black at the relays.
+Pond Fill is the same valve with **red and black swapped**, so that with both relays off it drives open, its normal position:
 
-Like the filter valves, the drain needs the 12V supply to close. If the 12V supply itself dies, the drain stays where it was.
-
-### Relays 5 + 6 → Pond Fill (2-wire reverse polarity, normally open)
-
-Same valve and same wiring idea as the Pond Drain, but with **red and black swapped**, so that with both relays off the valve drives **open** (Pond Fill's normal position). Third relay module: **remove the JD-VCC jumper**, JD-VCC → 5V rail, VCC → ESP32 3V3, GND → common GND, **IN1 → GPIO 32**, **IN2 → GPIO 13**.
-
-| Relay | COM (terminal 2) | NC (terminal 3) | NO (terminal 1) |
-|-------|------------------|-----------------|-----------------|
-| Relay 5 (GPIO 32) | Fill **black** | +12V after **F5** | GND |
-| Relay 6 (GPIO 13) | Fill **red** | GND | +12V after **F5** |
-
-| Relay 5 | Relay 6 | Black | Red | Pond Fill |
-|---------|---------|-------|-----|-----------|
+| K5 | K6 | Black | Red | Pond Fill |
+|----|----|-------|-----|-----------|
 | off | off | +12V | GND  | **Opens** (power-up, crash and reboot state) |
-| on  | on  | GND  | +12V | **Closes** (only during a Pond Fill run) |
+| on  | on  | GND  | +12V | **Closes** (only during a Pond Fill or Drain Tank run) |
 
-**Bench test first**, as for the drain: +12V on black and GND on red should open it. If it's the other way round, swap red and black at the relays. If the 12V supply dies, Pond Fill stays where it was.
+**If you replace one of these valves, bench test it first:** +12V on red and GND on black should close it, and swapping them should open it. If it's the other way round, swap its two wires at the blue blocks.
 
-### Relay 7 → Storage Tank Drain (3-wire, normally closed)
+All five valves need the 12V supply to move. If the supply itself dies, each one stays where it was.
 
-The USS-MSV00213 has the same three wires as the filter valves and is wired the same way, on a fourth relay module (remove the JD-VCC jumper as before; **IN1 → GPIO 21**, IN2 spare). It was on GPIO 23 at first, but that pin on this ESP32 is damaged: driven LOW it read 1.8V with nothing connected, so the relay never turned on (found 2026-11-01). GPIO 22 was tried next and is damaged too: driven HIGH by the firmware it reads 0V (2026-11-03). The old module's IN1 measured 9V, which is the likely cause. Leave 22 and 23 unused.
+### Troubleshooting a 3-Wire Valve
 
-| From | To |
-|------|----|
-| +12V, **after F6 (1A)** | Relay 7 **COM** and valve **red** |
-| Relay 7 **NO** | Valve **yellow** |
-| Relay 7 **NC** | Nothing |
-| Common GND | Valve **blue** |
-
-Relay off = yellow unpowered = **closed**, so it closes after any crash, restart or ESP32 power loss. If the 12V supply itself dies, it stays where it was.
-
-**Bench test first:** with red on +12V and blue on GND, touching yellow to +12V should open it and removing it should close it. Time a full swing; if it's longer than about 13 s, raise `TANK_DRAIN_TRAVEL_MS`.
-
-![Storage Tank Drain wiring](tank-drain-wiring.svg)
-
-**Troubleshooting:** start a run, put the meter's black probe on common GND, and check the numbered points in order. The first wrong reading is where the fault is.
+Start a run, put the meter's black probe on a green block, and check in order. The first wrong reading is where the fault is. The Storage Tank Drain is shown; for a filter, use its own GPIO, relay, fuse and blocks from the tables above.
 
 | # | Where | Should read | If it doesn't |
 |---|-------|-------------|---------------|
-| 1 | ESP32 GPIO 21 | ≈0V draining, 3.3V idle | Firmware isn't driving it, or the wire is on the wrong pin (labelled D21 or 21). If it reads well above 0V with the IN1 wire removed, the pin is damaged (as GPIOs 22 and 23 were) |
-| 2 | Module 4 IN header, VCC | 3.3V; channel 1 LED lit | VCC isn't on the ESP32's 3V3. LED lit but no click: check point 3 |
-| 3 | Module 4 JD-VCC | 5.0V; relay clicks | Jumper must be off, JD-VCC on the 5V rail, JD-GND on GND |
-| 4 | F6 output | 12V | Fuse blown or not seated. If it blew, look for yellow or red shorted to blue |
-| 5 | Relay 7 COM | 12V always | Loose terminal, or the wire is on NC/NO instead of the middle terminal |
-| 6 | Valve yellow (at the valve) | 12V draining, 0V idle | 12V idle and 0V draining: yellow is on NC, move it to NO. 0V both times: loose wire from NO |
-| 7 | Valve red and blue | red 12V, blue 0Ω to GND | Check red at the valve end, and that blue is on the GND rail |
+| 1 | ESP32 GPIO 21 | ≈0V draining, 3.3V idle | Firmware isn't driving it, or the wire is on the wrong pin. If it's still wrong with the IN7 wire removed, the pin is damaged (as 22 and 23 are) |
+| 2 | Relay module VCC (IN header) | 3.3V; K7's LED lit while draining | VCC isn't on the ESP32's 3V3. LED lit but no click: check point 3 |
+| 3 | Relay module JD-VCC | 5.0V; relay clicks | Jumper must be off, JD-VCC on Bk2, its GND on Gn2 |
+| 4 | Gy5 (F6 output) | 12V | Fuse blown or not seated. If it blew, look for yellow or red shorted to blue |
+| 5 | K7 COM | 12V always | Loose terminal, or the wire isn't on the middle terminal |
+| 6 | Y3, then yellow at the valve | 12V draining, 0V idle | 12V idle and 0V draining: yellow is on NC, move it to NO. 0V both times: loose wire from NO. About 0.6V idle is normal (the valve's own electronics) |
+| 7 | Valve red and blue | red 12V, blue 0Ω to GND | Check red at the valve end, and that blue is on a green block |
 
-If all seven are right and the valve still won't open, this model may use red as a **close** signal rather than constant power (U.S. Solid makes both kinds of 3-wire valve). Unplug it and, with blue on GND, try red only, yellow only, then red and yellow together at +12V. The wiring above needs it to open with both on.
-
-### Tank Level Sensors → ESP32
+### Tank Level Sensors → ESP32 (not wired yet)
 
 The tank the Pond Drain fills has four sensors. The XKC-C352 controller uses two of them to run the irrigation pump (on when full, off at its low mark). Unit E uses the **top** sensor and **the one below it**, so the tank starts refilling before the pump stops.
 
 | Sensor wire | Connect to |
 |-------------|------------|
-| Brown (+) | 5V rail |
-| Blue (−) | GND rail |
+| Brown (+) | 5V: Bk2 (sensor 1), Bk3 (sensor 2) |
+| Blue (−) | GND: Gn5 |
 | Black (mode) | Brown **or** blue, whichever makes yellow **HIGH when dry** (see test below) |
 | Yellow (signal) | 10kΩ → GPIO (34 top, 35 refill), with 15kΩ from that GPIO to GND |
 
@@ -264,8 +208,8 @@ Keep the sensor wires away from the controller's mains wiring. On a long run, a 
 ### ESP32 Power
 
 ```
-5V rail  → ESP32 VIN (5V pin)
-GND rail → ESP32 GND
+Bk1 (5V)  → ESP32 VIN (5V pin)
+Gn2 (GND) → ESP32 GND
 ```
 
 ---
@@ -279,7 +223,7 @@ GND rail → ESP32 GND
 | F3 | 12V feed to valve 2 red + Relay 2 COM | **1A** | Same as F2, for valve 2. A separate fuse means a fault on one valve doesn't take out the other. |
 | F4 | 12V feed to Relay 3 NC + Relay 4 NO (Pond Drain) | **2A** | The A150 motor draws up to 1A while moving, with a short startup surge. A 1A fuse could blow on the surge. |
 | F5 | 12V feed to Relay 5 NC + Relay 6 NO (Pond Fill) | **2A** | Same valve as the drain. |
-| F6 | 12V feed to tank drain red + Relay 7 COM (Storage Tank Drain) | **1A** | Small U.S. Solid actuator like the filter valves. Check the valve's label for its current; raise to 2A if it's over ~0.5A. |
+| F6 | 12V feed to tank drain red + Relay 7 COM (Storage Tank Drain) | **1A** | Small U.S. Solid actuator like the filter valves. Held through the full Drain Tank test run on 2026-11-06. |
 
 The seven relay coils (~70mA each at 5V) and the ESP32 (~250mA peak at 5V) together draw about 0.4A from the 12V side through the LM2596, which is covered by F1.
 
@@ -311,7 +255,7 @@ To stay well inside 3A, the **firmware never moves the Pond Drain and Pond Fill 
 | 34 | Tank top sensor | Input only. HIGH = dry, LOW = water |
 | 35 | Tank refill sensor (second from top) | Input only. HIGH = dry, LOW = water |
 
-GPIOs 13/21/25/26/27/32/33 are not strapping pins and don't glitch during boot. While the ESP32 boots, the modules' own pull-ups keep all relays off, so the filter valves and Storage Tank Drain stay closed, the drain drives closed and Pond Fill drives open.
+GPIOs 13/21/25/26/27/32/33 are not strapping pins and don't glitch during boot. While the ESP32 boots, the relay module's own pull-ups keep all relays off, so the filter valves and Storage Tank Drain stay closed, the drain drives closed and Pond Fill drives open.
 
 ---
 
@@ -359,7 +303,7 @@ How partial open works: the valve has no position sensor, so the board **times**
 
 Keep in mind that a ball valve's flow isn't proportional to how far it's open: 30% open passes much less than 30% of full flow.
 
-**Calibrate the travel time:** from fully closed, press Open and time it until the valve's position indicator stops; then time Close the same way. Put the times in `DRAIN_OPEN_MS` and `DRAIN_CLOSE_MS` and reflash.
+**Already calibrated (2026-11-05).** To redo it after replacing the valve: from fully closed, press Open and time it until the valve's position indicator stops; then time Close the same way. Put the times in `DRAIN_OPEN_MS` and `DRAIN_CLOSE_MS` and reflash.
 
 ### Pond Fill (Web Page)
 
@@ -392,7 +336,7 @@ The board checks the two tank sensors itself, so this works even if WiFi or the 
 
 The card also shows the tank level: at top sensor / between sensors / below refill sensor.
 
-If the sensors aren't connected yet, set `TANK_SENSORS` to `0` in the sketch. Otherwise the unconnected GPIO 34/35 float and the readings are random.
+**The sensors aren't wired yet, so `TANK_SENSORS` is `0` in the sketch and none of this section is active.** Without it the unconnected GPIO 34/35 would float and give random readings. Set it to `1` and reflash once both sensors are wired.
 
 **After a restart or power loss the drain closes and stays closed**, even if it was open. A web command is applied only once: the server keeps a command counter (`drain_cmd_seq`), and the board saves the last one it applied in flash, so a reboot never replays an old "open". The board also saves its last position. If it was open when it restarted, it logs "closed after restart" in the event log.
 
@@ -407,7 +351,8 @@ The server can't push to the board (see "Server cannot reach ESP32 directly" in 
 | Server endpoint | Auth | Used by |
 |-----------------|------|---------|
 | `/api/filter_report.php` (POST) | `filter-flush` API key, only accepted for unit 5 | Unit E: sends status, gets settings |
-| `/api/filter.php` (GET / POST) | Login session | Web page: reads status, changes settings |
+| `/api/filter.php` (GET / POST) | Login session | Web page: reads status, changes flush settings |
+| `/api/drain.php`, `/api/fill.php`, `/api/tank_drain.php` (POST) | Login session | Web page: Pond Drain, Pond Fill and Storage Tank Drain commands |
 
 Settings are stored in the `settings` table as `filter1_cycle_enabled`, `filter1_flush_sec`, `filter1_wait_min` (and the same with `filter2_`). The last report is stored as `filter_last_report`.
 
@@ -426,11 +371,13 @@ Every valve open and close appears in **Valve Events — Last 48 Hours** on the 
 | tank below refill sensor | The tank dropped below the refill sensor, so the Pond Drain went back to its web-page setting |
 | pond fill | A Pond Fill run started (drain opened fully, Pond Fill closed) |
 | pond fill time ended | The run time ran out (Pond Fill opened, drain back to its setting) |
+| storage tank drain | A Drain Tank run started (drain opened fully, Pond Fill closed, tank drain opened) |
+| storage tank drain time ended | The run time ran out (tank drain closed, Pond Fill opened, drain back to its setting) |
 | opened after restart | Pond Fill was closed when the board restarted, so it opened |
 
 The board queues each open/close (up to 32) and sends them with its next report. Flushes are logged even if a check-in fails, and events from a WiFi outage are sent when it reconnects. The time shown is when the valve actually moved. Each event has a sequence number, so a report that's sent twice doesn't create duplicates.
 
-Each valve has a row in the `zones` table (16 and 17 for the filters, 18 for the Pond Drain, 19 for Pond Fill, all unit 5) so `valve_events` can refer to it. These ids are outside the 1–15 range, so they can't be opened from the zone controls or scheduled.
+Each valve has a row in the `zones` table (16 and 17 for the filters, 18 for the Pond Drain, 19 for Pond Fill, 20 for the Storage Tank Drain, all unit 5) so `valve_events` can refer to it. These ids are outside the 1–15 range, so they can't be opened from the zone controls or scheduled.
 
 ### Local Endpoints (LAN only, for testing)
 
@@ -451,21 +398,17 @@ The valve **always** closes when the flush timer ends. `MAX_FLUSH_SEC` caps manu
 
 ---
 
-## Bring-Up Checklist
+## After Rewiring or Replacing a Part
 
-1. ~~Identify the valve wires~~ Done: blue = common, red = power, yellow = open.
-2. Set the LM2596 to 5.0V with no load.
-3. Wire power, fuses, relay module, and valve. Leave the ESP32 unplugged.
-4. Power on. The valve should drive **closed** (relay off → yellow unpowered).
-5. Flash the ESP32 over USB (LM2596 VIN disconnected). Open Serial Monitor at 115200 baud and note the IP address.
-6. Disconnect USB, reconnect the LM2596 5V, and power up.
-7. `curl -X POST "http://<ip>/flush?seconds=15"`. The relay clicks, the valve opens, and about 15 s later it closes.
-8. Pull the ESP32's power during a flush. The valve should close.
+Follow the build and test order in [unit-e-wiring.html](unit-e-wiring.html), one stage at a time. Afterwards, check the fail-safes:
+
+1. Power on. The filter valves and the Storage Tank Drain stay closed, the Pond Drain drives closed and Pond Fill drives open.
+2. `curl -X POST "http://192.168.1.47/flush?seconds=15"`. Relay 1 clicks and the valve opens, then closes after about 23 s (15 s plus the 8 s opening time).
+3. Unplug the ESP32's VIN wire during a flush. The valve should close.
 
 ## Not Yet Done
 
-- Storage Tank Drain hardware: fourth relay module, F6 fuse, bench test (confirm blue/red/yellow work like the filter valves) and time a full swing. Firmware and web card are done (2026-11-01), untested.
-- Pond Fill hardware: third 2-relay module, F5 fuse, bench test (+12V on black opens it). Firmware and web card are done (2026-10-29), untested.
-- Pond Drain hardware: second 2-relay module (on order), F4 fuse, F1 → 3A, bench test, and timing a full open to calibrate `DRAIN_TRAVEL_MS`. Firmware and web card are done.
-- Tank level sensors: test each sensor's output, wire the dividers to GPIO 34/35, and check the card shows the right tank level.
-- Flushing when the filter's pressure drop gets too high (would need a pressure sensor).
+- **Top and refill tank sensors:** test each sensor's output, wire the dividers to GPIO 34/35, set `TANK_SENSORS` to `1`, reflash, and check the card shows the right tank level.
+- **Low level and tank empty sensors:** shown greyed out ("not fitted yet") on the dashboard diagram. The server already passes on `tank.low_wet` and `tank.empty_wet`, but the firmware doesn't read them yet. Still to choose: two free GPIOs (not 22 or 23) and what each sensor should do.
+- **Orival filter signals:** the Omnitrol 300's Mode (filtering / rinsing) and Alarm (pressure fault) dry contacts, planned for GPIO 18 and 19. Still to check: whether each contact is NO or NC, and the cable run.
+- **Flushing when the pre-filter's pressure drop gets too high:** would need a pressure sensor.
