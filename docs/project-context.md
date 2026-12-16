@@ -127,15 +127,15 @@ Dry soil = high reading, wet soil = low reading. Calibrated per zone in `sensor_
 ## Web Backend
 
 - **URL:** `https://paradisepond.tech/irrigation/`
-- **Public files:** `backend/public/` — index.php, login.php, css/style.css, js/app.js
+- **Pages:** `backend/public/` — index.php (**Home**: the guide to how the system works), manual.php (**Manual Control**: zone and Unit E valve cards), automation.php (**Automated Control**: Auto Mode switch, rules, week schedule), pond.php (**Pond Graphics**: pond level graph and the live valve picture), logs.php (**Logs**: all valve events, filtered by period, zone and "By" through `api/events.php`; Unit E's valves are always logged as by Unit E, with the reason in `notes`), login.php. The header, tabs and status bar are shared, in `backend/src/page.php`. All pages use css/style.css and js/app.js, which draws each part only if the page has its box. When a rule, limit or sensor changes, update the guide in index.php too.
 - **API endpoints:** `backend/public/api/` — status.php, valve.php, unit_report.php, automation.php, schedules.php (no longer on the page), settings.php, events.php (plus Unit E: filter.php, filter_report.php, drain.php, fill.php)
 - **PHP classes:** `backend/src/` — Auth.php, Database.php, ZoneUnit.php, PondLevel.php, PondAutomation.php (plus Unit E: FilterFlush.php, PondDrain.php, PondFill.php)
 - **Config:** `backend/config/config.php` — DB connection, API key, timezone (America/Chicago), BASE_PATH=/irrigation
 - **Cron:** `backend/cron/check_schedules.php` — evaluates the old cron-expression schedules. It isn't installed in a crontab, and the Schedules panel has been replaced by Automation.
 - **DB:** MySQL, database name `irrigation`
 - **Apache config:** `backend/apache/irrigation.conf`
-- **Dashboard:** polls every 15s — valve states, moisture bars, unit online/offline pills, Automation panel, event log
-- **Card help:** each card and panel has a "?" in its top-right corner that opens a box saying what the card shows. The text is in `CARD_HELP` in app.js (keyed by card); the box is `#helpModal` in index.php. Update the text when a card changes.
+- **Polling:** every page refreshes every 15s
+- **Card help:** each card and panel has a "?" in its top-right corner that opens a box saying what the card shows. The text is in `CARD_HELP` in app.js (keyed by card); the box is `#helpModal` in page.php. Update the text when a card changes.
 
 ### DB Tables
 `users`, `units`, `unit_status`, `zones`, `moisture_readings`, `temperature_readings`, `valve_events`, `schedules`, `automation_rules`, `pending_closes` (no longer used), `sensor_calibration`, `settings`
@@ -146,7 +146,7 @@ Dry soil = high reading, wet soil = low reading. Calibrated per zone in `sensor_
 Rules are set up with dropdowns, radio buttons and switches; each change saves straight away (`api/automation.php`). One row per rule in `automation_rules` (`config` = the choices, `state` = what the rule started and its last action). Rules work only while **Auto Mode** is on.
 
 **Pond level** (`PondAutomation.php`, run on each of Unit D's once-a-minute pond readings and on save):
-- When the pond is *x* in below full (0.5–6 in), it fills from one source: Unit E **Pond Fill** (runs of 4 h, started again while still low), the **Creek** (Zone 1) or the **Pond Fountain** (Zone 21). Zone valves are opened for an hour and extended each minute. It stops when the pond is back to full. "Full" is the normal level from the Pond Level card, and the level is the 3-hour average.
+- When the pond is *x* in below full (0.5–6 in), it fills from one source: Unit E **Pond Fill** (runs of 4 h, started again while still low), the **Creek** (Zone 1) or the **Pond Fountain** (Zone 21). Zone valves are opened for an hour and extended each minute. It stops when the pond is back to full. "Full" is the normal level set on the Pond Graphics page, and the level is the 3-hour average.
 - **Low water mark** (2–24 in below full): the Pond Drain is closed so the tanks stop taking pond water. Its position is remembered and put back once the pond is 0.5 in above the mark, or when the override is turned on, the rule is turned off, or Auto Mode is turned off. It's never touched during a Pond Fill run.
 - **Override** switch: allow the pond below the low water mark (the drain is left alone).
 - It only stops what it started (zone runs carry `desired_by` = "Pond automation"). If Unit D goes quiet, the zone valves close within an hour on their own timers.

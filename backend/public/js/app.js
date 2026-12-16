@@ -5,8 +5,11 @@ let tankDrainMinutesChoice = null;   // Storage Tank Drain run time picked on th
 let automation = null, autoSaving = false;   // Automation panel rules (api/automation.php)
 let pond = null, pondChart = null, pondHistoryMs = 0;   // Unit D pond level
 let pondDays = (() => { try { return parseInt(localStorage.getItem('pondDays')) || 7; } catch { return 7; } })();
-let pondDiagramOpen = (() => { try { return localStorage.getItem('pondDiagramOpen') !== 'false'; } catch { return true; } })();
 const POLL_MS = 15000;
+
+// The pages (Home, Manual Control, Automated Control, Pond Graphics, Logs) share this script;
+// each part is drawn only if the page has its box
+const onPage = id => document.getElementById(id) !== null;
 
 // ── API wrapper — redirects to login on session expiry ────────────────────────
 async function apiFetch(path, options = {}) {
@@ -20,12 +23,13 @@ async function apiFetch(path, options = {}) {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    if (onPage('eventsTable')) initLogs();
     clockTick();
     setInterval(clockTick, 1000);
     fetchAll();
     setInterval(fetchAll, POLL_MS);
 
-    document.getElementById('autoToggle').addEventListener('change', toggleAutoMode);
+    document.getElementById('autoToggle')?.addEventListener('change', toggleAutoMode);
 });
 
 function clockTick() {
@@ -34,15 +38,14 @@ function clockTick() {
 
 // ── Data fetching ─────────────────────────────────────────────────────────────
 async function fetchAll() {
+    if (onPage('eventsTable')) loadEvents();
     try {
-        const [statusRes, eventsRes, filterRes, autoRes] = await Promise.all([
+        const [statusRes, filterRes, autoRes] = await Promise.all([
             apiFetch('/api/status.php'),
-            apiFetch('/api/events.php'),
             apiFetch('/api/filter.php'),
             apiFetch('/api/automation.php'),
         ]);
         const status = await statusRes.json();
-        const events = await eventsRes.json();
         filter       = await filterRes.json();
         automation   = await autoRes.json();
 
@@ -63,15 +66,17 @@ async function fetchAll() {
 
         // Show the saved Auto Mode setting (not while a change is being saved)
         const auto = document.getElementById('autoToggle');
-        if (!auto.disabled) auto.checked = !!status.auto_mode;
+        if (auto && !auto.disabled) auto.checked = !!status.auto_mode;
+        const autoState = document.getElementById('autoState');
+        if (autoState) autoState.textContent = status.auto_mode ? 'On' : 'Off';
 
         renderUnitPills();
-        renderZones();
-        renderPond();
-        renderExtraUnits();
-        renderAutomation();
-        renderSchedule();
-        renderEvents(events);
+        if (onPage('zoneGrid'))        renderZones();
+        if (onPage('extraUnits'))      renderExtraUnits();
+        if (onPage('pondLevel'))       renderPond();
+        if (onPage('pondDiagram'))     renderPondDiagram();
+        if (onPage('automationRules')) renderAutomation();
+        if (onPage('weekSchedule'))    renderSchedule();
         document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
     } catch (e) {
         console.error('Fetch failed:', e);
@@ -341,7 +346,6 @@ function renderExtraUnits() {
 
     box.innerHTML = `
       <div class="zone-unit-header">Unit E — Pre-filter Flush &amp; Pond${wifiBadge(filter?.online, filter?.rssi, filter?.ap)}</div>
-      ${filter ? pondDiagram() : ''}
       ${(filter?.filters || []).map(filterCard).join('')}
       ${filter?.drain ? drainCard(filter.drain) : ''}
       ${filter?.fill ? fillCard(filter.fill) : ''}
@@ -614,6 +618,10 @@ async function unitECmd(path, body) {
     }
 }
 
+function renderPondDiagram() {
+    document.getElementById('pondDiagram').innerHTML = filter ? pondDiagram() : '';
+}
+
 // Live plumbing picture: pond → Pond Drain → T (spring water joins) → Pond Fill →
 // pre-filters (in parallel) → storage tank → pump → Orival auto filter → irrigation zones,
 // plus the Storage Tank Drain near the bottom of the tank. Pipes with
@@ -687,8 +695,8 @@ function pondDiagram() {
     flushing.forEach((on, i) => { if (on) caption += ` Pre-filter ${i + 1} is flushing.`; });
 
     return `
-    <details class="pond-diagram" ${pondDiagramOpen ? 'open' : ''} ontoggle="togglePondDiagram(this)">
-      <summary>How the pond valves work</summary>
+    <section class="pond-diagram">
+      <h2>How the pond valves work</h2>
       <div class="pd-scroll">
         <svg viewBox="0 0 890 312" role="img" aria-label="Pond and storage tank plumbing">
           ${pipe('M95 90 V140 H300', pondFlows, !fillOpen)}
@@ -726,9 +734,9 @@ function pondDiagram() {
           <rect class="pd-box" x="580" y="165" width="120" height="110" rx="4"/>
           <rect class="pd-water" x="582" y="${waterTop}" width="116" height="${273 - waterTop}"/>
           ${sensor(185, tank?.top_wet)}
-          <text class="pd-note" x="710" y="189">top sensor</text>
+          <text class="pd-note" x="710" y="189">top sensor${tank ? '' : ' (not fitted yet)'}</text>
           ${sensor(215, tank?.refill_wet)}
-          <text class="pd-note" x="710" y="219">refill sensor</text>
+          <text class="pd-note" x="710" y="219">refill sensor${tank ? '' : ' (not fitted yet)'}</text>
           ${sensor(240, tank ? tank.low_wet : undefined)}
           <text class="pd-note" x="710" y="244">low level sensor${hasLow ? '' : ' (not fitted yet)'}</text>
           ${sensor(262, tank ? tank.empty_wet : undefined)}
@@ -752,16 +760,11 @@ function pondDiagram() {
         <li><b>Pond Drain</b> opens the pipe from the bottom of the pond. Normally closed.</li>
         <li><b>Pond Fill</b> sits after the T where the spring water joins. Normally open, so water goes on to the tank. <b>Start Pond Fill</b> opens Pond Drain and closes Pond Fill, so the spring water runs back up into the pond.</li>
         <li><b>Pre-filters</b> are in parallel just before the tank. Each one flushes on its own cycle.</li>
-        <li><b>Storage tank</b> level sensors close Pond Drain when the tank is full. The submersible pump feeds the irrigation zones.</li>
+        <li><b>Storage tank</b> level sensors will close Pond Drain when the tank is full, once they're fitted. The submersible pump feeds the irrigation zones.</li>
         <li><b>Storage Tank Drain</b> empties the tank through an outlet near its bottom. <b>Drain Tank</b> opens Pond Drain and closes Pond Fill first, so no spring water flows into the tank while it drains.</li>
         <li><b>Auto filter</b> (Orival ORG/B-030-LE) cleans the pumped water before the zones. Its Omnitrol 300 controller flushes the screen on its own.</li>
       </ul>
-    </details>`;
-}
-
-function togglePondDiagram(el) {
-    pondDiagramOpen = el.open;
-    try { localStorage.setItem('pondDiagramOpen', el.open); } catch {}
+    </section>`;
 }
 
 function filterCard(f) {
@@ -911,7 +914,7 @@ function renderAutomation() {
                   <span><strong>${escHtml(label)}</strong> <small>${escHtml(POND_SOURCE_DETAIL[k] || '')}</small></span>
                 </label>`).join('')}
             </div>
-            <div class="auto-line auto-muted">…until it's back to full (the normal level set on the Pond Level card).</div>
+            <div class="auto-line auto-muted">…until it's back to full (the normal level set on the Pond Graphics page).</div>
             <div class="auto-line">Low water mark:
               <select id="apLow" onchange="savePondRule()">${opts(ch.low_mark_in, c.low_mark_in)}</select>
               below full</div>
@@ -930,7 +933,7 @@ function renderAutomation() {
     // Status
     const lines = [];
     const src   = rule.choices.sources[rule.config.source];
-    if (!rule.normal_set)            lines.push('⚠ Set the normal level on the Pond Level card first. Until then the rule can\'t tell how full the pond is.');
+    if (!rule.normal_set)            lines.push('⚠ Set the normal level on the Pond Graphics page first. Until then the rule can\'t tell how full the pond is.');
     else if (rule.below_in === null) lines.push('Pond level unknown: no reading from Unit D in the last hour.');
     else lines.push(rule.below_in > 0
         ? `Pond is ${inchText(rule.below_in.toFixed(1))} below full (3-hour average).`
@@ -1025,7 +1028,7 @@ function timedRunStatus(run, tr) {
         lines.push(z.moisture_pct === null
             ? '<span class="auto-muted">Soil moisture: no recent reading. It will water.</span>'
             : `<span class="auto-muted">Soil moisture now: ${z.moisture_pct}%</span>`);
-        if (run.last_skipped) lines.push(`<span class="auto-warn">Skipped ${dayClockText(run.last_skipped.at)}: moisture ${run.last_skipped.pct}% was above ${run.skip_above_pct}%</span>`);
+        if (run.last_skipped && run.skip_above_pct !== null) lines.push(`<span class="auto-warn">Skipped ${dayClockText(run.last_skipped.at)}: moisture ${run.last_skipped.pct}% was above ${run.skip_above_pct}%</span>`);
     }
     return lines.join(' · ');
 }
@@ -1238,7 +1241,7 @@ function renderSchedule() {
     ].filter(Boolean).join('\n');
 
     if (!used.length) {
-        box.innerHTML = '<div class="auto-muted">Nothing scheduled. Add timed runs or zone watering on the Automation panel and they\'ll show here.</div>';
+        box.innerHTML = '<div class="auto-muted">Nothing scheduled. Add timed runs or zone watering above and they\'ll show here.</div>';
         return;
     }
 
@@ -1312,17 +1315,94 @@ function renderSchedule() {
     });
 }
 
-// ── Events table ──────────────────────────────────────────────────────────────
-function renderEvents(events) {
+// ── Logs page ─────────────────────────────────────────────────────────────────
+// The choices are kept in the page address, so a reload or a bookmark keeps them
+const LOG_STEP = 200;   // events shown at first, and added by each "Show more"
+let logLimit = LOG_STEP, logRequest = 0;
+
+function logFilters() {
+    const val = id => document.getElementById(id).value;
+    return { days: val('logDays'), zone: val('logZone'), by: val('logBy') };
+}
+
+function initLogs() {
+    const q    = new URLSearchParams(location.search);
+    const days = document.getElementById('logDays');
+    if ([...days.options].some(o => o.value === q.get('days'))) days.value = q.get('days');
+    // The lists aren't loaded yet: hold the chosen values until they are
+    [['logZone', 'zone'], ['logBy', 'by']].forEach(([id, k]) => {
+        if (q.get(k)) document.getElementById(id).add(new Option(q.get(k), q.get(k), true, true));
+    });
+}
+
+function logFiltersChanged() {
+    logLimit = LOG_STEP;
+    const q = new URLSearchParams(Object.entries(logFilters()).filter(([, v]) => v !== ''));
+    history.replaceState(null, '', `?${q}`);
+    loadEvents();
+}
+
+function clearLogFilters() {
+    document.getElementById('logZone').value = '';
+    document.getElementById('logBy').value   = '';
+    logFiltersChanged();
+}
+
+function showMoreEvents() {
+    logLimit += LOG_STEP;
+    loadEvents();
+}
+
+async function loadEvents() {
+    const mine = ++logRequest;
+    try {
+        const res  = await apiFetch('/api/events.php?' + new URLSearchParams({ ...logFilters(), limit: logLimit }));
+        const data = await res.json();
+        if (mine === logRequest) renderEvents(data);   // else the filters changed meanwhile
+    } catch (e) {
+        if (mine === logRequest && e.message !== 'session_expired') {
+            document.getElementById('logCount').textContent = 'Could not load the log. It will try again in a few seconds.';
+        }
+    }
+}
+
+// Fill a filter's list, keeping the choice; left alone while it's the same or in use
+function fillLogChoices(id, all, options) {
+    const sel = document.getElementById(id);
+    const sig = JSON.stringify(options);
+    if (sel.dataset.sig === sig || (document.activeElement === sel && sel.dataset.sig)) return;
+    const chosen = sel.value;
+    sel.replaceChildren(new Option(all, ''), ...options.map(([v, label]) => new Option(label, v)));
+    if (chosen && !options.some(([v]) => v === chosen)) sel.add(new Option(chosen, chosen));
+    sel.value = chosen;
+    sel.dataset.sig = sig;
+}
+
+// Numbered zones show their number; the named valves on Unit E don't need it
+const zoneLabel = (id, name) => id > 15 || name === `Zone ${id}` ? name : `Zone ${id} — ${name}`;
+
+function renderEvents(data) {
+    fillLogChoices('logZone', 'All zones and valves', data.zones.map(z => [String(z.id), zoneLabel(z.id, z.name)]));
+    fillLogChoices('logBy', 'Anyone', data.by.map(b => [b, b]));
+
+    const { days, zone, by } = logFilters();
+    const shown = data.events.length;
+    const since = days === '0' && data.since ? ` since ${new Date(data.since.replace(' ', 'T')).toLocaleDateString()}` : '';
+    document.getElementById('logCount').textContent = shown < data.total
+        ? `Showing the newest ${shown} of ${data.total} events${since}`
+        : `${data.total} event${data.total === 1 ? '' : 's'}${since}`;
+    document.getElementById('logClear').hidden = !zone && !by;
+    document.getElementById('logMore').hidden  = shown >= data.total;
+
     const tbody = document.querySelector('#eventsTable tbody');
-    if (!events.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center">No events in the last 48 hours</td></tr>';
+    if (!shown) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);text-align:center">No events match${days === '0' ? '' : '. Try a longer period'}.</td></tr>`;
         return;
     }
-    tbody.innerHTML = events.map(ev => `
+    tbody.innerHTML = data.events.map(ev => `
         <tr>
-          <td>${new Date(ev.executed_at).toLocaleString()}</td>
-          <td>${ev.zone_id > 15 ? '' : `Zone ${ev.zone_id} — `}${escHtml(ev.zone_name)}</td>
+          <td>${new Date(ev.executed_at.replace(' ', 'T')).toLocaleString()}</td>
+          <td>${escHtml(zoneLabel(ev.zone_id, ev.zone_name))}</td>
           <td><span style="color:${ev.action==='open'?'var(--green)':'var(--muted)'}">${ev.action.toUpperCase()}</span></td>
           <td>${escHtml(ev.notes || ev.trigger_type)}</td>
           <td>${escHtml(ev.initiated_by || '—')}</td>
@@ -1369,11 +1449,11 @@ const MOIST_HELP = `
 
 const CARD_HELP = {
     zone: { title: 'Irrigation zone', body: `<ul>${ZONE_HELP}${MOIST_HELP}
-        <li>Zones 22–24 can be watered on a schedule from <b>Zone watering</b> in the Automation panel.</li></ul>` },
+        <li>Zones 22–24 can be watered on a schedule from <b>Zone watering</b> on the Automated Control page.</li></ul>` },
     creek: { title: 'Creek Source', body: `<p>The valve on Unit A that opens the creek water supply. It has no moisture sensor.</p><ul>${ZONE_HELP}
-        <li>The Creek can fill the pond: the Automation panel's <b>Pond level</b> rule and <b>Timed runs</b> can open it.</li></ul>` },
+        <li>The Creek can fill the pond, as long as water is arriving from the spring. On the Automated Control page, the <b>Pond level</b> rule and <b>Timed runs</b> can open it.</li></ul>` },
     fountain: { title: 'Pond Fountain', body: `<p>Zone 21 on Unit D runs the pond fountain.</p><ul>${ZONE_HELP}${MOIST_HELP}
-        <li>The Automation panel's <b>Pond level</b> rule and <b>Timed runs</b> can run the fountain.</li></ul>` },
+        <li>The fountain can fill the pond, as long as water is arriving from the spring. On the Automated Control page, the <b>Pond level</b> rule and <b>Timed runs</b> can run it.</li></ul>` },
     pond: { title: 'Pond Level', body: `
         <p>An ultrasonic sensor on Unit D measures the distance down to the water.</p>
         <ul>
@@ -1399,7 +1479,7 @@ const CARD_HELP = {
         <ul>
           <li>The badge shows Open, Closed or how far open it is. It takes about 9 s to open fully.</li>
           <li><b>Open</b>, <b>Close</b> or <b>Partial open</b> (10–90%) sets it. Opening asks you to confirm first.</li>
-          <li>When the tank reaches its top sensor the drain closes by itself, and goes back to your setting once the level drops below the refill sensor.</li>
+          <li>Once the tank level sensors are fitted, the drain closes by itself when the tank is full, and goes back to your setting when the level drops below the refill sensor. Until then it stays where you set it.</li>
           <li><b>Tank</b>: the storage tank level from its sensors.</li>
           <li>During a Pond Fill or a Drain Tank run it's held fully open (tank sensors ignored).</li>
           <li>The Pond level rule's <b>low water mark</b> can close it so the tanks stop taking pond water.</li>
@@ -1410,7 +1490,7 @@ const CARD_HELP = {
           <li><b>Start Pond Fill</b> runs for the time picked under <b>Run time</b> (1–24 hours). It opens the Pond Drain fully, then closes Pond Fill, so the spring water runs back up into the pond.</li>
           <li>When the run ends (or you press <b>Stop Pond Fill</b>) Pond Fill opens first, then the Pond Drain goes back to its setting.</li>
           <li>If Unit E restarts or loses power, Pond Fill opens.</li>
-          <li>The Automation panel's <b>Pond level</b> rule and <b>Timed runs</b> can start it.</li>
+          <li>On the Automated Control page, the <b>Pond level</b> rule and <b>Timed runs</b> can start it.</li>
         </ul>` },
     tankDrain: { title: 'Storage Tank Drain', body: `
         <p>The 1" valve near the bottom of the storage tank. It's normally closed.</p>
@@ -1422,7 +1502,7 @@ const CARD_HELP = {
         <p>Keeps the pond full. The switch turns the rule on or off.</p>
         <ul>
           <li>When the pond is the chosen amount <b>below full</b>, it fills it with the source you pick (Pond Fill, the Creek or the Pond Fountain) until it's back to full.</li>
-          <li>Full is the normal level set on the Pond Level card. The level used is the 3-hour average, so the sensor's wander can't start or stop a fill.</li>
+          <li>Full is the normal level set on the Pond Graphics page. The level used is the 3-hour average, so the sensor's wander can't start or stop a fill.</li>
           <li>Pond Fill runs 4 hours at a time and starts again if the pond is still low.</li>
           <li><b>Low water mark</b>: if the pond drops that far, the Pond Drain is closed so the tanks stop taking pond water. It goes back to where it was once the pond is 0.5 in above the mark.</li>
           <li><b>Override</b>: allow the pond to go below the low water mark. The rule then leaves the Pond Drain alone.</li>
@@ -1459,10 +1539,11 @@ const CARD_HELP = {
           <li><b>Show as a list</b> gives the same schedule as text.</li>
         </ul>` },
     events: { title: 'Valve Events', body: `
-        <p>Every valve opening and closing in the last 48 hours, newest first.</p>
+        <p>Every valve opening and closing, newest first. Logging began on October 27, 2026.</p>
         <ul>
-          <li><b>Trigger</b>: manual (from this page) or schedule (from automation).</li>
-          <li><b>By</b>: who asked for it: your sign-in name, Pond automation, Timed run, or the unit itself.</li>
+          <li><b>Period</b>, <b>Zone or valve</b> and <b>By</b> narrow the list. They work together, and the page address keeps them, so you can bookmark a view.</li>
+          <li><b>Trigger</b>: manual (from the Manual Control page) or schedule (from automation).</li>
+          <li><b>By</b>: who asked for it: your sign-in name, Pond automation, Timed run, or the unit itself. The pre-filters, Pond Drain, Pond Fill and Storage Tank Drain always show Unit E, whoever asked; look at Trigger for the reason.</li>
           <li>"run time ended" means the unit closed the valve when its time ran out. "closed after restart" means it closed it at power-up.</li>
         </ul>` },
 };

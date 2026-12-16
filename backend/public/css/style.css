@@ -108,6 +108,27 @@ header h1 { font-size: 1.2rem; }
   font-size: 0.85rem;
 }
 
+/* ── Page tabs ────────────────────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  max-width: 1400px;
+  margin: 0.6rem auto -0.75rem;   /* sit on the header's bottom edge */
+  overflow-x: auto;
+}
+.tabs a {
+  padding: 0.5rem 0.9rem;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+.tabs a:hover { color: var(--text); }
+.tabs a:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.tabs a.active { color: var(--text); font-weight: 600; border-bottom-color: var(--blue); }
+#autoState { color: var(--text); font-weight: 600; }
+
 /* ── Main layout ──────────────────────────────────────────────────────────── */
 main {
   max-width: 1400px;
@@ -260,7 +281,7 @@ main {
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
 }
-.pond-diagram summary { cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+.pond-diagram h2 { font-size: 0.9rem; font-weight: 600; }
 .pd-scroll { overflow-x: auto; }
 .pd-scroll svg { display: block; width: 100%; min-width: 560px; height: auto; margin: 0.75rem 0; }
 
@@ -507,7 +528,17 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .loading { color: var(--muted); text-align: center; padding: 2rem; }
 
 @media (max-width: 600px) {
-  .zone-grid { grid-template-columns: 1fr 1fr; }
+  header { padding: 0.75rem 1rem; }
+  .header-right { gap: 0.6rem; }
+  .user-label, #clock { display: none; }
+  .tabs { display: grid; grid-template-columns: repeat(3, auto); gap: 0 0.25rem; }   /* all the tabs in view */
+  .tabs a { padding: 0.45rem 0.2rem; font-size: 0.8rem; text-align: center; }
+  #eventsTable { display: block; overflow-x: auto; }
+  main { padding: 1rem; }
+  .unit-pills { flex-wrap: wrap; }
+  .zone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zone-card { grid-template-columns: minmax(0, 1fr); }   /* long names can't widen a card */
+  .zone-card .zone-header { flex-wrap: wrap; gap: 0.25rem; }
   .status-bar { gap: 0.75rem; }
 }
 
@@ -628,3 +659,39 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .help-body p { margin-bottom: 0.6rem; }
 .help-body ul { padding-left: 1.1rem; display: grid; gap: 0.4rem; }
 .help-body b { color: var(--text); }
+
+/* ── Home page guide ──────────────────────────────────────────────────────── */
+.guide { max-width: 860px; margin: 0 auto; line-height: 1.6; font-size: 0.95rem; }
+.guide h2 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+.guide h3 { font-size: 1.15rem; margin-bottom: 0.5rem; }
+.guide h4 { font-size: 0.95rem; margin: 1rem 0 0.4rem; }
+.guide p  { margin-bottom: 0.75rem; }
+.guide ul { padding-left: 1.2rem; margin-bottom: 0.75rem; display: grid; gap: 0.4rem; }
+.guide a  { color: #6db8ec; }
+.guide section { border-top: 1px solid var(--border); margin-top: 1.75rem; padding-top: 1.5rem; scroll-margin-top: 110px; }
+.guide-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-top: 1.25rem; }
+.guide-links a { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+                 padding: 0.9rem 1rem; text-decoration: none; color: var(--text); }
+.guide-links a:hover, .guide-links a:focus-visible { border-color: var(--blue); outline: none; }
+.guide-links span { display: block; color: var(--muted); font-size: 0.85rem; line-height: 1.4; margin-top: 0.2rem; }
+.guide-table { overflow-x: auto; margin-bottom: 0.75rem; }
+.guide-table table { font-size: 0.9rem; min-width: 520px; }
+.guide-table th, .guide-table td { vertical-align: top; }
+.guide-note { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; }
+#pondLevel, #pondDiagram { scroll-margin-top: 110px; }
+@media (max-width: 600px) {
+  .guide section, #pondLevel, #pondDiagram { scroll-margin-top: 140px; }
+}
+
+/* ── Logs page ────────────────────────────────────────────────────────────── */
+.log-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin-bottom: 0.75rem; }
+.log-filters label { font-size: 0.8rem; color: var(--muted); }
+.log-filters select { display: block; margin-top: 0.2rem; min-width: 160px; max-width: 100%; padding: 0.4rem 0.6rem; background: var(--dark);
+                      border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 0.85rem; }
+.log-filters .btn-link { padding: 0.5rem 0; margin: 0; }
+.log-count { margin-bottom: 0.5rem; }
+.log-more  { margin-top: 1rem; }
+.log-more[hidden], .log-filters [hidden] { display: none; }
+@media (max-width: 600px) {
+  .log-filters label, .log-filters select { width: 100%; }
+}
