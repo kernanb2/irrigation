@@ -4,6 +4,8 @@
 // so no spring water reaches the tank, then open this valve. Like Pond Fill, each command
 // bumps a counter and the unit applies it only when the counter changes, so a reboot
 // (which closes the valve and ends any run) never replays one.
+require_once __DIR__ . '/UnitECommand.php';
+
 class TankDrain {
     const ZONE_ID     = 20;
     const MIN_MINUTES = 10;
@@ -28,8 +30,8 @@ class TankDrain {
         ];
     }
 
-    // Start a run of $minutes, or stop the current one ($minutes = null)
-    public static function command(?int $minutes): void {
+    // Start a run of $minutes, or stop the current one ($minutes = null). $by goes in the log
+    public static function command(?int $minutes, string $by): void {
         $db   = Database::get();
         $stmt = $db->prepare("
             INSERT INTO settings (key_name, value) VALUES (?, ?)
@@ -42,6 +44,7 @@ class TankDrain {
             INSERT INTO settings (key_name, value) VALUES ('tank_drain_cmd_seq', '1')
             ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1
         ");
+        UnitECommand::record($minutes === null ? 'web' : 'tank_drain', $by);
         $db->commit();
     }
 

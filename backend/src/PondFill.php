@@ -3,6 +3,8 @@
 // fully and close this valve, so the water goes to the pond instead of the tanks.
 // Like the drain, each command bumps a counter and the unit applies it only when the
 // counter changes, so a reboot (which ends any run) never replays one.
+require_once __DIR__ . '/UnitECommand.php';
+
 class PondFill {
     const ZONE_ID   = 19;
     const MIN_HOURS = 1;
@@ -25,8 +27,8 @@ class PondFill {
         ];
     }
 
-    // Start a run of $hours, or stop the current one ($hours = null)
-    public static function command(?int $hours): void {
+    // Start a run of $hours, or stop the current one ($hours = null). $by goes in the log
+    public static function command(?int $hours, string $by): void {
         $db   = Database::get();
         $stmt = $db->prepare("
             INSERT INTO settings (key_name, value) VALUES (?, ?)
@@ -39,6 +41,7 @@ class PondFill {
             INSERT INTO settings (key_name, value) VALUES ('fill_cmd_seq', '1')
             ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1
         ");
+        UnitECommand::record($hours === null ? 'web' : 'fill', $by);
         $db->commit();
     }
 

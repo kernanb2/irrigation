@@ -94,7 +94,7 @@ class PondAutomation {
     private static function runSource(string $source): void {
         if (TimedRuns::isRunning($source)) return;
         if ($source === 'pond_fill') {
-            if (!PondFill::desired()['active']) PondFill::command(self::FILL_HOURS);
+            if (!PondFill::desired()['active']) PondFill::command(self::FILL_HOURS, self::BY);
         } else {
             ZoneUnit::requestValve(self::ZONES[$source], true, 'schedule', self::BY);
         }
@@ -104,7 +104,7 @@ class PondAutomation {
     private static function stopSource(string $source): void {
         if (TimedRuns::isRunning($source)) return;
         if ($source === 'pond_fill') {
-            if (PondFill::desired()['active']) PondFill::command(null);
+            if (PondFill::desired()['active']) PondFill::command(null, self::BY);
             return;
         }
         $stmt = Database::get()->prepare("SELECT desired_state, desired_by FROM zones WHERE id = ?");
@@ -156,14 +156,14 @@ class PondAutomation {
             // Not during a Pond Fill run: it opens the drain itself to send spring water to the pond
             if ($on && !$cfg['allow_below_low'] && $below !== null && $below >= $cfg['low_mark_in']
                 && !PondFill::desired()['active'] && ($pct = PondDrain::desired()['target_pct']) > 0) {
-                PondDrain::setTarget(0);
+                PondDrain::setTarget(0, self::BY);
                 $state['drain_held_pct'] = $pct;
                 $note('Pond at the low water mark — closed the Pond Drain (was ' . $pct . '%)');
             }
         } elseif (!$on || $cfg['allow_below_low']
                   || ($below !== null && $below <= $cfg['low_mark_in'] - self::LOW_CLEAR_IN)) {
             // Put it back unless someone has moved it since
-            if (PondDrain::desired()['target_pct'] === 0) PondDrain::setTarget((int)$held);
+            if (PondDrain::desired()['target_pct'] === 0) PondDrain::setTarget((int)$held, self::BY);
             $state['drain_held_pct'] = null;
             $note('Pond Drain back to ' . $held . '%' . (!$on ? ' (rule off)' : ($cfg['allow_below_low'] ? ' (override on)' : '')));
         }

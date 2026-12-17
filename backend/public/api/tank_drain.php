@@ -16,9 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $body = json_decode(file_get_contents('php://input'), true) ?? [];
 
 if (!empty($body['stop'])) {
-    TankDrain::command(null);
+    TankDrain::command(null, Auth::user() ?? 'web page');
 } elseif (TankDrain::validMinutes($body['minutes'] ?? null)) {
-    TankDrain::command($body['minutes']);
+    TankDrain::command($body['minutes'], Auth::user() ?? 'web page');
 } else {
     echo json_encode(['error' => 'minutes must be 10–120 in steps of 10']); exit;
 }

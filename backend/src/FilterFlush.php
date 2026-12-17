@@ -2,6 +2,8 @@
 // Unit E — pondwater pre-filter flush cycles (two valves, numbered 1 and 2).
 // The web UI stores each filter's desired cycle in the settings table; the ESP32
 // picks it up when it reports in (it polls the server — the server can't reach the LAN).
+require_once __DIR__ . '/UnitECommand.php';
+
 class FilterFlush {
     const UNIT_ID = 5;
 
@@ -50,12 +52,14 @@ class FilterFlush {
         return $all;
     }
 
-    public static function setDesired(int $n, array $changes): void {
+    // $by goes in the log when the change stops a flush
+    public static function setDesired(int $n, array $changes, string $by): void {
         $stmt = Database::get()->prepare("
             INSERT INTO settings (key_name, value) VALUES (?, ?)
             ON DUPLICATE KEY UPDATE value = VALUES(value)
         ");
         if (array_key_exists('cycle_enabled', $changes)) {
+            if (!$changes['cycle_enabled']) UnitECommand::record("stop$n", $by);
             $stmt->execute(["filter{$n}_cycle_enabled", $changes['cycle_enabled'] ? 'true' : 'false']);
         }
         foreach (['flush_sec', 'wait_min'] as $k) {
@@ -88,7 +92,7 @@ class FilterFlush {
         ];
         $insert = $db->prepare("
             INSERT INTO valve_events (zone_id, action, trigger_type, initiated_by, executed_at, notes)
-            VALUES (?, ?, ?, 'Unit E', NOW() - INTERVAL ? SECOND, ?)
+            VALUES (?, ?, ?, ?, NOW() - INTERVAL ? SECOND, ?)
         ");
 
         foreach ($events as $ev) {
@@ -98,6 +102,9 @@ class FilterFlush {
 
             $reason = $ev['reason'] ?? 'manual';
             $note   = $notes[$reason] ?? $reason;
+            $by     = UnitECommand::who($reason, $n);
+            $auto   = in_array($by, [TimedRuns::BY, PondAutomation::BY], true);   // a rule, not a person
+            if ($auto && $reason === 'web') $note = 'automation';
             if ($reason === 'restart' && ($ev['action'] ?? '') === 'open') {
                 $note = 'opened after restart';   // Pond Fill is normally open
             }
@@ -108,7 +115,8 @@ class FilterFlush {
             $insert->execute([
                 self::EVENT_ZONE_IDS[$n],
                 ($ev['action'] ?? '') === 'open' ? 'open' : 'close',
-                in_array($reason, ['cycle', 'tank_full', 'tank_low', 'fill_done', 'tank_drain_done'], true) ? 'schedule' : 'manual',
+                $auto || in_array($reason, ['cycle', 'tank_full', 'tank_low', 'fill_done', 'tank_drain_done'], true) ? 'schedule' : 'manual',
+                $by ?? 'Unit E',
                 max(0, (int)($ev['ago_s'] ?? 0)),
                 $note,
             ]);

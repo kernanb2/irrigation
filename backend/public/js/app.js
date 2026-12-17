@@ -1543,7 +1543,8 @@ const CARD_HELP = {
         <ul>
           <li><b>Period</b>, <b>Zone or valve</b> and <b>By</b> narrow the list. They work together, and the page address keeps them, so you can bookmark a view.</li>
           <li><b>Trigger</b>: manual (from the Manual Control page) or schedule (from automation).</li>
-          <li><b>By</b>: who asked for it: your sign-in name, Pond automation, Timed run, or the unit itself. The pre-filters, Pond Drain, Pond Fill and Storage Tank Drain always show Unit E, whoever asked; look at Trigger for the reason.</li>
+          <li><b>By</b>: who asked for it: your sign-in name, Pond automation, Timed run, or the unit itself. Moves a unit makes by itself, such as a flush cycle or a run reaching its end, show the unit.</li>
+          <li>Until December 16, 2026, the pre-filters, Pond Drain, Pond Fill and Storage Tank Drain were always logged as Unit E, whoever asked.</li>
           <li>"run time ended" means the unit closed the valve when its time ran out. "closed after restart" means it closed it at power-up.</li>
         </ul>` },
 };

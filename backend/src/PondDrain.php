@@ -3,6 +3,8 @@
 // counter; the ESP32 applies the target when it sees a new counter value. After a
 // reboot the unit closes the drain and keeps its last applied counter, so an old
 // command is never replayed.
+require_once __DIR__ . '/UnitECommand.php';
+
 class PondDrain {
     const ZONE_ID = 18;
     const STEP    = 10;   // web UI offers 10%–90% partial positions
@@ -22,7 +24,8 @@ class PondDrain {
         ];
     }
 
-    public static function setTarget(int $pct): void {
+    // $by goes in the log
+    public static function setTarget(int $pct, string $by): void {
         $db = Database::get();
         $db->beginTransaction();
         $db->prepare("
@@ -33,6 +36,7 @@ class PondDrain {
             INSERT INTO settings (key_name, value) VALUES ('drain_cmd_seq', '1')
             ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1
         ");
+        UnitECommand::record('web', $by);
         $db->commit();
     }
 }

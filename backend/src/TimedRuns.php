@@ -270,7 +270,7 @@ class TimedRuns {
             // Unit E counts whole hours: (re)start it if it would stop before the run ends
             if (!PondFill::desired()['active'] || ($r['fill_until'] ?? 0) < $end) {
                 $hours = (int)min(PondFill::MAX_HOURS, max(1, ceil($left / 3600)));
-                PondFill::command($hours);
+                PondFill::command($hours, self::BY);
                 $r['fill_until'] = time() + $hours * 3600;
             }
         } else {
@@ -280,7 +280,7 @@ class TimedRuns {
 
     private static function stopSource(string $src): void {
         if ($src === 'pond_fill') {
-            if (PondFill::desired()['active']) PondFill::command(null);
+            if (PondFill::desired()['active']) PondFill::command(null, self::BY);
             return;
         }
         $stmt = Database::get()->prepare("SELECT desired_state, desired_by FROM zones WHERE id = ?");

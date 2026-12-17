@@ -16,9 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $body = json_decode(file_get_contents('php://input'), true) ?? [];
 
 if (!empty($body['stop'])) {
-    PondFill::command(null);
+    PondFill::command(null, Auth::user() ?? 'web page');
 } elseif (PondFill::validHours($body['hours'] ?? null)) {
-    PondFill::command($body['hours']);
+    PondFill::command($body['hours'], Auth::user() ?? 'web page');
 } else {
     echo json_encode(['error' => 'hours must be 1–24']); exit;
 }

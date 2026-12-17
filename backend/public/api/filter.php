@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['error' => 'Nothing to change']); exit;
     }
 
-    FilterFlush::setDesired($filter, $changes);
+    FilterFlush::setDesired($filter, $changes, Auth::user() ?? 'web page');
     echo json_encode(['success' => true]);
     exit;
 }

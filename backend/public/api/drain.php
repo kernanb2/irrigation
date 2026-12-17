@@ -23,11 +23,12 @@ if (!PondDrain::validTarget($target)) {
 
 // A Pond Drain button ends a Pond Fill or Storage Tank Drain run (the unit closes the tank
 // drain and opens Pond Fill first, then moves the drain)
+$by = Auth::user() ?? 'web page';
 if (PondFill::desired()['active']) {
-    PondFill::command(null);
+    PondFill::command(null, $by);
 }
 if (TankDrain::desired()['active']) {
-    TankDrain::command(null);
+    TankDrain::command(null, $by);
 }
-PondDrain::setTarget($target);
+PondDrain::setTarget($target, $by);
 echo json_encode(['success' => true, 'desired' => PondDrain::desired()]);
