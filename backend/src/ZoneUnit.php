@@ -103,6 +103,7 @@ class ZoneUnit {
         }
 
         $report = ['valves' => $valves, 'uptime_s' => (int)($body['uptime_s'] ?? 0),
+                   'restart' => isset($body['restart']) ? substr((string)$body['restart'], 0, 20) : null,   // why it last started
                    'rssi' => isset($body['rssi']) ? (int)$body['rssi'] : null,
                    'bssid' => isset($body['bssid']) ? substr((string)$body['bssid'], 0, 17) : null];
 

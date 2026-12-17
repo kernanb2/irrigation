@@ -5,6 +5,7 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <ArduinoJson.h>
+#include <esp_task_wdt.h>
 #include <algorithm>
 #include "secrets.h"   // git-ignored — copy from secrets.example.h
 
@@ -171,11 +172,44 @@ void runTimers() {
 }
 
 // ── Status ────────────────────────────────────────────────────────────────────
+// ── Watchdog ──────────────────────────────────────────────────────────────────
+// Restarts the board if loop() stops running for WATCHDOG_SEC, for example stuck in a
+// check-in (Unit A, 2026-12-16). A stuck board can't end a run on time; a restart
+// closes every valve.
+// Normal waits must stay well under it: WiFi at boot takes up to 20 s, and a check-in
+// with the internet down can take nearly 30 s.
+#define WATCHDOG_SEC      60
+
+void startWatchdog() {
+    esp_task_wdt_config_t cfg = {};
+    cfg.timeout_ms     = WATCHDOG_SEC * 1000;
+    cfg.idle_core_mask = 1 << 0;   // as the Arduino core sets it
+    cfg.trigger_panic  = true;     // restart, not just a message
+    // The Arduino core normally has it running already, with a shorter time
+    if (esp_task_wdt_reconfigure(&cfg) != ESP_OK) esp_task_wdt_init(&cfg);
+    esp_err_t err = esp_task_wdt_add(NULL);   // watch this task: setup() and loop()
+    if (err != ESP_OK) Serial.printf("Watchdog did not start: %s\n", esp_err_to_name(err));
+}
+
+// Why the board last started, sent with each check-in
+const char* restartReason() {
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON:  return "power";
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_INT_WDT:
+        case ESP_RST_WDT:      return "watchdog";
+        case ESP_RST_PANIC:    return "crash";
+        case ESP_RST_BROWNOUT: return "low voltage";
+        default:               return "other";
+    }
+}
+
 void fillStatus(JsonDocument& doc) {
     unsigned long now = millis();
     doc["unit_id"]  = UNIT_ID;
     doc["ip"]       = WiFi.localIP().toString();
     doc["uptime_s"] = now / 1000;
+    doc["restart"]  = restartReason();
     doc["rssi"]     = WiFi.RSSI();   // dBm, shown on the dashboard
     doc["bssid"]    = WiFi.BSSIDstr();   // which access point it's on
     JsonArray arr = doc["valves"].to<JsonArray>();
@@ -344,6 +378,8 @@ void setup() {
     Serial2.begin(9600, SERIAL_8N1, POND_RX_PIN, POND_TX_PIN);
 #endif
     bootId = esp_random();
+    startWatchdog();
+    Serial.printf("Last restart: %s\n", restartReason());
     tempSensors.begin();
 
     // Latching valves keep whatever state they had, and the run timer was lost, so
@@ -372,6 +408,7 @@ void setup() {
 }
 
 void loop() {
+    esp_task_wdt_reset();
     server.handleClient();
     runTimers();
 #if POND_SENSOR
